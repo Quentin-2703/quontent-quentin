@@ -44,10 +44,10 @@ const assets={async upload(file){const id='f'+Date.now().toString(36)+Math.rando
   const {data,error:e2}=await sb.storage.from(C.BUCKET).createSignedUrl(path,60*60*24*365*10);if(e2)throw e2;return{id:path,url:data.signedUrl}}
  const url=await shrink(file);await L.putFile(id,url);return{id:'local:'+id,url}}};
 /* ---- start ---- */
-async function seed(){const has=Object.keys(cache.projects||{}).length;if(mode==='cloud'){const {count}=await sb.from('qq_docs').select('id',{count:'exact',head:true}).eq('coll','projects');if(count)return}
+async function seed(){const has=Object.keys(cache.projects||{}).length;if(mode==='cloud'){const {data}=await sb.from('qq_docs').select('id').eq('coll','projects').limit(1);if(data&&data.length)return}
  else{localAll=localAll||await L.all();if(Object.keys(localAll).some(k=>k.startsWith('projects/')))return}
  for(const [id,data] of Object.entries(window.QQ_SEED_PROJECTS||{}))await db.doc('projects/'+id).set(data)}
-async function cloudReady(){const {error}=await sb.from('qq_docs').select('id',{head:true,count:'exact'}).limit(1);return !error}
+async function cloudReady(){const {error,status}=await sb.from('qq_docs').select('id').limit(1);return !error&&status<400}
 function loginUI(){return new Promise(res=>{const o=document.createElement('div');o.id='login';o.innerHTML=`<form><div class="lw">Quont<span>ë</span>nt</div><p>Connecte-toi avec ton compte Plan de route.</p><input type="email" id="lE" placeholder="Email" autocomplete="username" required><input type="password" id="lP" placeholder="Mot de passe" autocomplete="current-password" required><button>Se connecter</button><small id="lM"></small></form>`;document.body.appendChild(o);
  o.querySelector('form').onsubmit=async e=>{e.preventDefault();const m=o.querySelector('#lM');m.textContent='…';const {data,error}=await sb.auth.signInWithPassword({email:o.querySelector('#lE').value.trim(),password:o.querySelector('#lP').value});if(error){m.textContent=error.message;return}o.remove();res(data.user)}})}
 async function pushLocalUp(){const all=await L.all(),keys=Object.keys(all);if(!keys.length)return;
