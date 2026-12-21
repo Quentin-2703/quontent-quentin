@@ -266,7 +266,8 @@ $('#hDate').value=today();$('#rDate').value=today();
  db.collection('rewards').onSnapshot(s=>{S.rewards=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{});db.doc('meta/stickers').onSnapshot(s=>{const d=s.exists?s.data():null;S.stickers=d&&Array.isArray(d.lines)?d.lines.filter(x=>typeof x==='string'&&x.trim()):[]},()=>{});db.collection('redeems').onSnapshot(s=>{S.redeems=s.docs.map(d=>({...d.data(),id:d.id}));render()},()=>{})})();
 }
 </script>
-<button class="signout" onclick="QQ_signOut()">Sign out</button>
+<button class="signout" id="signout" hidden onclick="QQ_signOut()">Sign out</button>
+<script>setTimeout(()=>{if(window.QQ_mode&&QQ_mode()==="cloud")document.getElementById("signout").hidden=false},3000)</script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

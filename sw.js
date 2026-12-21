@@ -1,4 +1,4 @@
-const CACHE="qq-v1";
+const CACHE="qq-v2";
 const CORE=["./","./index.html","./config.js","./backend.js","./seed.js","./manifest.webmanifest","./icons/icon-192.png","./icons/apple-touch-icon.png",
  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
