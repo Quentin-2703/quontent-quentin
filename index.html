@@ -137,7 +137,7 @@ input::-webkit-datetime-edit{padding:0}
   <p class="note">Only Quentin’s account can save here. Changes show in the app right away.</p></div>
 </section>
 <section id="pR" hidden>
- <form class="card" id="fR"><h2>Add a receipt</h2>
+ <form class="card" id="fR"><h2><span id="rTitle">Add a receipt</span> <small id="rEditT" style="color:var(--orange)"></small></h2>
   <label class="drop" id="rDrop" for="rFile"><b id="rDropT">Take a photo or choose a file</b><span id="rDropS">Photo or PDF of the ticket or invoice</span></label>
   <input type="file" id="rFile" accept="image/*,application/pdf" capture="environment" hidden>
   <div class="g" style="margin-top:12px">
@@ -150,6 +150,7 @@ input::-webkit-datetime-edit{padding:0}
    <div class="w"><label for="rNote">Note (optional)</label><input id="rNote" placeholder="e.g. SD cards for the Komono shoot"></div>
   </div>
   <button class="btn pri full" type="submit" id="rSave">Save receipt</button>
+  <button class="btn full" type="button" id="rCancel" hidden>Cancel editing</button>
  </form>
  <div class="card"><h2>Recent receipts <small id="rCount"></small></h2><div id="rList"></div></div>
 </section>
@@ -195,10 +196,10 @@ function render(){if(!S.ready)return;$('#state').hidden=true;tab(cur);
  $('#hList').innerHTML=L.length?L.map(t=>`<div class="row"><div class="m"><b>${esc(t.desc||(WT.find(x=>x[0]===t.code)||[,'Work'])[1])}</b><span class="s">${esc(fshort(t.date))}${t.start?' · '+esc(t.start)+'–'+esc(t.end||''):''} · ${esc((WT.find(x=>x[0]===t.code)||[,''])[1])}${t.projectId?' · '+esc(pName(t.projectId)):''}</span></div><span class="h">${hrs(t.hours)}</span>${t.synced?'<span class="tag">in HQ</span>':`<button class="x" data-ed="${esc(t.id)}" aria-label="Edit">Edit</button><button class="x" data-del="${esc(t.id)}" aria-label="Delete">✕</button>`}</div>`).join(''):'<p class="empty">No hours logged this week yet.</p>';
  const R=S.receipts.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,30);
  $('#rCount').textContent=S.receipts.filter(r=>!r.synced).length+' not sent yet';
- $('#rList').innerHTML=R.length?R.map(r=>`<div class="row">${r.file&&/^image\//.test(r.file.type||'')?`<img class="thumb" src="${esc(r.file.url)}" alt="">`:`<span class="thumb">${r.file?'PDF':'—'}</span>`}<div class="m"><b>${esc(r.merchant||r.cat||'Receipt')}</b><span class="s">${esc(fshort(r.date))} · ${esc(r.cat||'')}${r.projectId?' · '+esc(pName(r.projectId)):''}</span></div><span class="h">${esc(eur.format(+r.total||0))}</span>${r.synced?'<span class="tag">in HQ</span>':`<button class="x" data-rdel="${esc(r.id)}" aria-label="Delete">✕</button>`}</div>`).join(''):'<p class="empty">No receipts yet.</p>';
+ $('#rList').innerHTML=R.length?R.map(r=>`<div class="row">${r.file&&/^image\//.test(r.file.type||'')?`<img class="thumb" src="${esc(r.file.url)}" alt="">`:`<span class="thumb">${r.file?'PDF':'—'}</span>`}<div class="m"><b>${esc(r.merchant||r.cat||'Receipt')}</b><span class="s">${esc(fshort(r.date))} · ${esc(r.cat||'')}${r.projectId?' · '+esc(pName(r.projectId)):''}</span></div><span class="h">${esc(eur.format(+r.total||0))}</span>${r.synced?'<span class="tag">in HQ</span>':`<button class="btn" style="padding:6px 10px;font-size:13px" data-red="${esc(r.id)}" aria-label="Edit">Edit</button><button class="x" data-rdel="${esc(r.id)}" aria-label="Delete">✕</button>`}</div>`).join(''):'<p class="empty">No receipts yet.</p>';
  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirmDel())return;await db.doc('time/'+b.dataset.del).delete();toast('Deleted')});
  document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=async()=>{if(!confirmDel())return;await db.doc('receipts/'+b.dataset.rdel).delete();toast('Deleted')});
- document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>startEdit(b.dataset.ed));renderGame()}
+ document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>startEdit(b.dataset.ed));document.querySelectorAll('[data-red]').forEach(b=>b.onclick=()=>startREdit(b.dataset.red));renderGame()}
 let delArm=0;const confirmDel=()=>{if(Date.now()-delArm<4000){delArm=0;return true}delArm=Date.now();toast('Tap ✕ again to delete');return false};
 
 /* ===== game: credits, streak, stickers, rewards ===== */
@@ -253,7 +254,24 @@ $('#fH').onsubmit=async e=>{e.preventDefault();const h=calc();if(!(h>0)){toast('
 
 /* receipts form */
 $('#rFile').onchange=()=>{file=$('#rFile').files[0]||null;$('#rDrop').classList.toggle('has',!!file);$('#rDropT').textContent=file?file.name:'Take a photo or choose a file';$('#rDropS').textContent=file?Math.round(file.size/1024)+' KB · tap to change':'Photo or PDF of the ticket or invoice'};
-$('#fR').onsubmit=async e=>{e.preventDefault();if(!file){toast('Add the photo or PDF of the receipt');return}if(file.size>20*1024*1024){toast('File too big (max 20 MB)');return}
+let rEditId=null;
+function resetR(){rEditId=null;$('#rTitle').textContent='Add a receipt';$('#rEditT').textContent='';$('#rCancel').hidden=true;$('#rSave').textContent='Save receipt';$('#fR').reset();$('#rDate').value=today();file=null;$('#rFile').onchange()}
+function startREdit(id){const r=S.receipts.find(x=>x.id===id);if(!r||r.synced)return;rEditId=id;file=null;
+ $('#rDate').value=r.date||today();$('#rTot').value=r.total??'';$('#rMer').value=r.merchant||'';$('#rCat').value=r.cat||$('#rCat').value;$('#rPay').value=r.pay||$('#rPay').value;$('#rProj').value=r.projectId||'';$('#rNote').value=r.note||'';
+ $('#rProj').dispatchEvent(new Event('change'));
+ $('#rDrop').classList.toggle('has',!!r.file);$('#rDropT').textContent=r.file?(r.file.name||'Current file'):'Take a photo or choose a file';$('#rDropS').textContent=r.file?'Current file kept · tap to replace it':'Photo or PDF of the ticket or invoice';
+ $('#rTitle').textContent='Edit receipt';$('#rEditT').textContent='editing';$('#rCancel').hidden=false;$('#rSave').textContent='Save changes';$('#fR').scrollIntoView({behavior:'smooth'})}
+$('#rCancel').onclick=resetR;
+$('#fR').onsubmit=async e=>{e.preventDefault();
+ if(rEditId){const r0=S.receipts.find(x=>x.id===rEditId);if(!r0||r0.synced){toast('This receipt is already in HQ');resetR();return}
+  if(file&&file.size>20*1024*1024){toast('File too big (max 20 MB)');return}
+  $('#rSave').disabled=true;$('#rSave').textContent=file?'Uploading…':'Saving…';
+  try{let f=r0.file||null;if(file){if(!as){toast('Uploads are not available here');$('#rSave').disabled=false;return}const up=await as.upload(file);f={id:up.id,url:up.url,name:file.name,type:file.type||''}}
+   const {id,...rest}=r0;const r={...rest,date:$('#rDate').value||today(),total:+$('#rTot').value||0,merchant:$('#rMer').value.trim(),cat:$('#rCat').value,pay:$('#rPay').value,projectId:$('#rProj').value,note:$('#rNote').value.trim(),file:f,synced:false,edited:new Date().toISOString()};
+   await db.doc('receipts/'+rEditId).set(r);toast('Receipt updated');resetR()}
+  catch(err){toast('Could not save: '+(err&&err.message||err))}
+  $('#rSave').disabled=false;if(rEditId)$('#rSave').textContent='Save changes';return}
+ if(!file){toast('Add the photo or PDF of the receipt');return}if(file.size>20*1024*1024){toast('File too big (max 20 MB)');return}
  if(!as){toast('Uploads are not available here');return}
  $('#rSave').disabled=true;$('#rSave').textContent='Uploading…';
  try{const up=await as.upload(file);const r={date:$('#rDate').value||today(),total:+$('#rTot').value||0,merchant:$('#rMer').value.trim(),cat:$('#rCat').value,pay:$('#rPay').value,projectId:$('#rProj').value,note:$('#rNote').value.trim(),file:{id:up.id,url:up.url,name:file.name,type:file.type||''},synced:false,added:new Date().toISOString()};
