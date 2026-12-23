@@ -44,12 +44,20 @@ const assets={async upload(file){const id='f'+Date.now().toString(36)+Math.rando
   const {data,error:e2}=await sb.storage.from(C.BUCKET).createSignedUrl(path,60*60*24*365*10);if(e2)throw e2;return{id:path,url:data.signedUrl}}
  const url=await shrink(file);await L.putFile(id,url);return{id:'local:'+id,url}}};
 /* ---- start ---- */
-async function seed(){const has=Object.keys(cache.projects||{}).length;if(mode==='cloud'){const {data}=await sb.from('qq_docs').select('id').eq('coll','projects').limit(1);if(data&&data.length)return}
- else{localAll=localAll||await L.all();if(Object.keys(localAll).some(k=>k.startsWith('projects/')))return}
- for(const [id,data] of Object.entries(window.QQ_SEED_PROJECTS||{}))await db.doc('projects/'+id).set(data)}
+async function seedColl(coll,src){if(!src||!Object.keys(src).length)return;if(mode==='cloud'){const {data}=await sb.from('qq_docs').select('id').eq('coll',coll).limit(1);if(data&&data.length)return}
+ else{localAll=localAll||await L.all();if(Object.keys(localAll).some(k=>k.startsWith(coll+'/')))return}
+ for(const [id,data] of Object.entries(src))await db.doc(coll+'/'+id).set(data)}
+async function seed(){await seedColl('projects',window.QQ_SEED_PROJECTS);await seedColl('rewards',window.QQ_SEED_REWARDS);
+ if(mode==='cloud'&&window.QQ_WHO){await sb.from('qq_docs').upsert({user_id:user.id,coll:'meta',id:'profile',data:{who:window.QQ_WHO,email:user.email||''},updated_at:new Date().toISOString()})}}
 async function cloudReady(){const {error,status}=await sb.from('qq_docs').select('id').limit(1);return !error&&status<400}
-function loginUI(){return new Promise(res=>{const o=document.createElement('div');o.id='login';o.innerHTML=`<form><div class="lw">Quont<span>ë</span>nt</div><p>Connecte-toi avec ton compte Plan de route.</p><input type="email" id="lE" placeholder="Email" autocomplete="username" required><input type="password" id="lP" placeholder="Mot de passe" autocomplete="current-password" required><button>Se connecter</button><small id="lM"></small></form>`;document.body.appendChild(o);
- o.querySelector('form').onsubmit=async e=>{e.preventDefault();const m=o.querySelector('#lM');m.textContent='…';const {data,error}=await sb.auth.signInWithPassword({email:o.querySelector('#lE').value.trim(),password:o.querySelector('#lP').value});if(error){m.textContent=error.message;return}o.remove();res(data.user)}})}
+function loginUI(){return new Promise(res=>{const SU=!!window.QQ_SIGNUP,o=document.createElement('div');o.id='login';let up=false;
+ const draw=()=>{o.innerHTML=`<form><div class="lw">Quont<span>ë</span>nt</div><p>${up?'Create your account: your email and a password you choose (8+ characters). Save it in your iPhone passwords.':(window.QQ_LOGIN_HINT||'Connecte-toi avec ton compte Plan de route.')}</p><input type="email" id="lE" placeholder="Email" autocomplete="username" required><input type="password" id="lP" placeholder="${up?'Choose a password':'Password'}" autocomplete="${up?'new-password':'current-password'}" minlength="${up?8:1}" required><button>${up?'Create my account':(SU?'Log in':'Se connecter')}</button><small id="lM"></small>${SU?`<a href="#" id="lSw" style="color:var(--mute);text-align:center;font-size:14px">${up?'I already have an account · Log in':'First time? Create your account'}</a>`:''}</form>`;
+  if(SU)o.querySelector('#lSw').onclick=e=>{e.preventDefault();up=!up;draw()};
+  o.querySelector('form').onsubmit=async e=>{e.preventDefault();const m=o.querySelector('#lM'),em=o.querySelector('#lE').value.trim(),pw=o.querySelector('#lP').value;m.style.color='';m.textContent='…';
+   if(up){const {data,error}=await sb.auth.signUp({email:em,password:pw});if(error){m.textContent=error.message;return}if(data.session){o.remove();res(data.user);return}
+    up=false;draw();o.querySelector('#lE').value=em;const m2=o.querySelector('#lM');m2.style.color='var(--green)';m2.textContent='Account created. Confirm it with the email you just received (or ask Quentin), then log in here.';return}
+   const {data,error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error){m.textContent=/confirm/i.test(error.message)?'Confirm your email first (check your inbox), or ask Quentin.':error.message;return}o.remove();res(data.user)}};
+ draw();document.body.appendChild(o)})}
 async function pushLocalUp(){const all=await L.all(),keys=Object.keys(all);if(!keys.length)return;
  const rows=keys.map(k=>{const i=k.indexOf('/');return{user_id:user.id,coll:k.slice(0,i),id:k.slice(i+1),data:all[k]}});
  const {error}=await sb.from('qq_docs').upsert(rows);if(!error)for(const k of keys)await L.del(k)}
