@@ -1,4 +1,4 @@
-const CACHE="qqa-v2";
+const CACHE="qqa-v3";
 const CORE=["./","./index.html","./manifest.webmanifest",
  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});

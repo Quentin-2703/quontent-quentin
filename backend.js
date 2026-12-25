@@ -36,13 +36,23 @@ const db={
   onSnapshot:(cb,err)=>listen(c,()=>{const d=(cache[c]||{})[id];cb({exists:d!==undefined,data:()=>d})},err)}}
 };
 /* ---- files ---- */
+/* a readable preview of each receipt photo, kept in the row itself so Quontënt HQ can show it without loading from Supabase storage */
+function mkThumb(src){return new Promise(ok=>{const im=new Image(),own=typeof src!=='string',u=own?URL.createObjectURL(src):src;im.crossOrigin='anonymous';
+ im.onload=()=>{try{let out='';for(const [m,q] of [[1400,.72],[1100,.62],[800,.55]]){const k=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);out=cv.toDataURL('image/jpeg',q);if(out.length<360000)break}ok(out)}catch(e){ok('')}finally{if(own)URL.revokeObjectURL(u)}};
+ im.onerror=()=>{if(own)URL.revokeObjectURL(u);ok('')};im.src=u})}
+window.QQ_thumb=mkThumb;
 const shrink=f=>new Promise(res=>{if(!/^image\//.test(f.type||'')){const r=new FileReader();r.onload=()=>res(r.result);r.readAsDataURL(f);return}
  const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const m=1600,k=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',.82))};im.onerror=()=>{const r=new FileReader();r.onload=()=>res(r.result);r.readAsDataURL(f)};im.src=u});
 const assets={async upload(file){const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  if(mode==='cloud'){const path=user.id+'/'+id+'-'+(file.name||'ticket').replace(/[^\w.\-]+/g,'_');
   const {error}=await sb.storage.from(C.BUCKET).upload(path,file,{contentType:file.type||undefined});if(error)throw error;
-  const {data,error:e2}=await sb.storage.from(C.BUCKET).createSignedUrl(path,60*60*24*365*10);if(e2)throw e2;return{id:path,url:data.signedUrl}}
- const url=await shrink(file);await L.putFile(id,url);return{id:'local:'+id,url}}};
+  const {data,error:e2}=await sb.storage.from(C.BUCKET).createSignedUrl(path,60*60*24*365*10);if(e2)throw e2;const thumb=/^image\//.test(file.type||'')?await mkThumb(file):'';return{id:path,url:data.signedUrl,thumb}}
+ const url=await shrink(file);await L.putFile(id,url);return{id:'local:'+id,url,thumb:''}}};
+/* once per session: add the preview to older receipts that have none */
+async function backfillThumbs(){if(mode!=='cloud')return;try{const {data,error}=await sb.from('qq_docs').select('id,data').eq('coll','receipts');if(error||!data)return;
+ for(const r of data){const f=r.data&&r.data.file;if(!f||!f.url||f.thumb||!/^image\//.test(f.type||'image/'))continue;const t=await mkThumb(f.url);if(!t)continue;
+  const nd={...r.data,file:{...f,thumb:t}};await sb.from('qq_docs').update({data:nd,updated_at:new Date().toISOString()}).eq('coll','receipts').eq('id',r.id).eq('user_id',user.id);
+  if(cache.receipts&&cache.receipts[r.id]){cache.receipts[r.id]=nd;notify('receipts')}}}catch(e){console.warn('thumbs',e)}}
 /* ---- start ---- */
 async function seedColl(coll,src){if(!src||!Object.keys(src).length)return;if(mode==='cloud'){const {data}=await sb.from('qq_docs').select('id').eq('coll',coll).limit(1);if(data&&data.length)return}
  else{localAll=localAll||await L.all();if(Object.keys(localAll).some(k=>k.startsWith(coll+'/')))return}
@@ -65,7 +75,7 @@ let ready=null;
 function ensure(){return ready=ready||(async()=>{
  let cloud=false;try{cloud=await cloudReady()}catch(e){}
  if(cloud){const {data}=await sb.auth.getSession();user=data.session?data.session.user:await loginUI();mode='cloud';await pushLocalUp().catch(()=>{})}
- await seed();return true})()}
+ await seed();setTimeout(backfillThumbs,2500);return true})()}
 window.QQ_mode=()=>mode;
 window.QQ_signOut=async()=>{await sb.auth.signOut();location.reload()};
 window.claude={use:async k=>{await ensure();if(k==='db')return db;if(k==='assets')return assets;throw new Error('unknown '+k)}};
